@@ -1,5 +1,5 @@
 import streamlit as st
-from pawpal_system import Pet, Task, Owner, Scheduler
+from pawpal_system import Pet, Task, Owner, Scheduler, PawPalAI
 
 st.set_page_config(page_title="PawPal+", page_icon="🐾", layout="centered")
 
@@ -119,6 +119,7 @@ if st.button("Generate schedule"):
                 skipped.append(task)
 
         scheduler._schedule = schedule
+        st.session_state.scheduler = scheduler  # saved for AI advisor below
 
         # --- Conflict warnings via Scheduler.detect_conflicts() ---
         conflicts = scheduler.detect_conflicts()
@@ -164,3 +165,30 @@ if st.button("Generate schedule"):
             st.error(f"{len(skipped)} task(s) couldn't fit in today's schedule:")
             for t in skipped:
                 st.warning(f"**{t.title}** ({t.duration_minutes} min) — runs past {owner.available_end}:00")
+
+st.divider()
+
+# --- AI Care Advisor (RAG-powered) ---
+st.subheader("AI Care Advisor")
+st.caption(
+    "Uses Retrieval-Augmented Generation: the AI looks up species- and age-specific "
+    "care facts before explaining your schedule, so the advice is grounded in real pet care knowledge."
+)
+
+if "scheduler" not in st.session_state:
+    st.info("Generate a schedule above to unlock the AI advisor.")
+else:
+    ai = PawPalAI(st.session_state.scheduler)
+    pet = st.session_state.owner.pets[0]
+
+    # Show what the AI will retrieve (transparency)
+    retrieved_facts = ai.retrieve_for_pet(pet)
+    with st.expander(f"What the AI looked up for {pet.name} ({pet.species})", expanded=False):
+        for fact in retrieved_facts:
+            st.markdown(f"- {fact}")
+
+    if st.button("Explain my schedule with AI"):
+        with st.spinner("Retrieving care knowledge and generating explanation..."):
+            explanation = ai.explain_schedule_ai()
+        st.success("Here's what your AI advisor says:")
+        st.write(explanation)

@@ -3,7 +3,7 @@ import os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from datetime import date, timedelta
-from pawpal_system import Pet, Task, Owner, Scheduler
+from pawpal_system import Pet, Task, Owner, Scheduler, PetCareRAG
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -204,6 +204,58 @@ def test_detect_conflicts_empty_schedule():
     assert s.detect_conflicts() == []
 
 
+# ── RAG retrieval tests ────────────────────────────────────────────────────────
+
+def test_retrieve_returns_facts_for_known_species():
+    """A known species (dog) should return a non-empty list of facts."""
+    rag = PetCareRAG()
+    pet = Pet(name="Buddy", species="dog", age=3)
+    facts = rag.retrieve(pet)
+    assert len(facts) > 0
+
+
+def test_retrieve_puppy_includes_age_specific_facts():
+    """A puppy (age 0) should receive both general dog facts and puppy-specific facts."""
+    rag = PetCareRAG()
+    puppy = Pet(name="Pup", species="dog", age=0)
+    adult = Pet(name="Rex", species="dog", age=3)
+    assert len(rag.retrieve(puppy)) > len(rag.retrieve(adult))
+
+
+def test_retrieve_senior_cat_includes_senior_facts():
+    """A senior cat (age 12) should receive more facts than an adult cat (age 4)."""
+    rag = PetCareRAG()
+    senior = Pet(name="Luna", species="cat", age=12)
+    adult  = Pet(name="Mochi", species="cat", age=4)
+    assert len(rag.retrieve(senior)) > len(rag.retrieve(adult))
+
+
+def test_retrieve_adult_dog_has_no_puppy_or_senior_facts():
+    """An adult dog (age 4) should only get general facts — no puppy or senior extras."""
+    rag = PetCareRAG()
+    pet = Pet(name="Rex", species="dog", age=4)
+    facts = rag.retrieve(pet)
+    combined = " ".join(facts).lower()
+    assert "sociali" not in combined          # puppy socialisation fact absent
+    assert "joint supplements" not in combined  # senior fact absent
+
+
+def test_retrieve_unknown_species_falls_back_to_other():
+    """An unrecognised species should still return facts from the 'other' fallback bucket."""
+    rag = PetCareRAG()
+    pet = Pet(name="Spike", species="hamster", age=1)
+    facts = rag.retrieve(pet)
+    assert len(facts) > 0
+
+
+def test_retrieve_returns_no_duplicate_facts():
+    """retrieve() should never return the same fact string twice."""
+    rag = PetCareRAG()
+    pet = Pet(name="Luna", species="cat", age=12)
+    facts = rag.retrieve(pet)
+    assert len(facts) == len(set(facts))
+
+
 # ── Runner ─────────────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":
@@ -224,6 +276,12 @@ if __name__ == "__main__":
         test_detect_conflicts_no_warning_for_sequential_tasks,
         test_detect_conflicts_partial_overlap,
         test_detect_conflicts_empty_schedule,
+        test_retrieve_returns_facts_for_known_species,
+        test_retrieve_puppy_includes_age_specific_facts,
+        test_retrieve_senior_cat_includes_senior_facts,
+        test_retrieve_adult_dog_has_no_puppy_or_senior_facts,
+        test_retrieve_unknown_species_falls_back_to_other,
+        test_retrieve_returns_no_duplicate_facts,
     ]
     for t in tests:
         t()
